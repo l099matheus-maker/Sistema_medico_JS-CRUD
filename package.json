@@ -1,0 +1,23 @@
+{
+  "name": "sistema-medico-pacientes",
+  "version": "1.0.0",
+  "description": "API REST para cadastro de pacientes (CRUD) com controle de status de atendimento (Backend) e painel para acessá-la (Frontend)",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "start": "node src/server.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "dotenv": "^16.5.0",
+    "express": "^5.1.0",
+    "knex": "^3.1.0",
+    "mysql2": "^3.14.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.10"
+  }
+}

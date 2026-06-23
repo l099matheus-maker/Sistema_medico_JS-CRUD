@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Pacientes - Clínica</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 750px;
+      margin: 30px auto;
+      color: #222;
+    }
+
+    h1 { color: #0e6e62; }
+
+    input, textarea, button {
+      margin: 5px 0;
+      padding: 7px;
+      width: 100%;
+      box-sizing: border-box;
+      font-family: inherit;
+      font-size: 14px;
+    }
+
+    textarea { resize: vertical; }
+
+    button {
+      cursor: pointer;
+      background: #0e6e62;
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      padding: 8px;
+    }
+
+    button.secundario { background: #888; }
+    button.perigo { background: #c0392b; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 20px;
+    }
+
+    th, td {
+      padding: 8px;
+      border: 1px solid #ccc;
+      text-align: left;
+      font-size: 13.5px;
+    }
+
+    td.queixa {
+      max-width: 160px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .status {
+      padding: 3px 8px;
+      border-radius: 10px;
+      font-size: 12px;
+      color: #fff;
+      white-space: nowrap;
+    }
+
+    .status.nao_atendido { background: #c0392b; }
+    .status.em_atendimento { background: #d68910; }
+    .status.atendido { background: #1e8449; }
+
+    .acoes { display: flex; gap: 5px; flex-wrap: wrap; }
+    .acoes button { width: auto; padding: 5px 8px; font-size: 12.5px; }
+
+    .filtros { margin: 15px 0; display: flex; flex-wrap: wrap; gap: 5px; }
+    .filtros button {
+      width: auto;
+      margin-right: 5px;
+      background: #eee;
+      color: #333;
+      padding: 6px 12px;
+    }
+    .filtros button.ativo { background: #0e6e62; color: #fff; }
+
+    .form-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .form-actions button {
+      flex: 1;
+      min-width: 120px;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Pacientes - Clínica</h1>
+
+  <form id="patientForm">
+    <input type="hidden" id="id" />
+    <input type="text" id="nome" placeholder="Nome completo" required />
+    <input type="date" id="data_nascimento" required />
+    <input type="text" id="cpf" placeholder="CPF" required />
+    <input type="text" id="telefone" placeholder="Telefone" required />
+    <textarea id="queixa" placeholder="Queixa principal / motivo da consulta" rows="2"></textarea>
+    <div class="form-actions">
+      <button type="submit" id="btnCadastrar">Cadastrar paciente</button>
+      <button type="submit" id="btnAtualizar" style="display:none;">Atualizar paciente</button>
+      <button type="button" id="btnCancelar" style="display:none;" class="secundario">Cancelar</button>
+    </div>
+  </form>
+
+  <h2>Fila de pacientes</h2>
+  <div class="filtros" id="filtros">
+    <button data-status="" class="ativo">Todos</button>
+    <button data-status="nao_atendido">Não atendido</button>
+    <button data-status="em_atendimento">Em atendimento</button>
+    <button data-status="atendido">Atendido</button>
+    <button id="btnListarTodos" type="button">Listar todos</button>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Nome</th>
+        <th>Idade</th>
+        <th>Telefone</th>
+        <th>Queixa</th>
+        <th>Status</th>
+        <th>Ações</th>
+      </tr>
+    </thead>
+    <tbody id="patientTable"></tbody>
+  </table>
+
+  <script>
+    const API_URL = "/pacientes";
+    let filtro = "";
+
+    const statusLabel = {
+      nao_atendido: "Não atendido",
+      em_atendimento: "Em atendimento",
+      atendido: "Atendido"
+    };
+
+    function calcularIdade(data) {
+      const nasc = new Date(data);
+      const hoje = new Date();
+      let idade = hoje.getFullYear() - nasc.getFullYear();
+      const aindaNaoFezAniversario =
+        hoje.getMonth() < nasc.getMonth() ||
+        (hoje.getMonth() === nasc.getMonth() && hoje.getDate() < nasc.getDate());
+      if (aindaNaoFezAniversario) idade--;
+      return idade;
+    }
+
+    function botaoStatus(p) {
+      if (p.status === "nao_atendido") {
+        return `<button onclick="mudarStatus(${p.id}, 'em_atendimento')">Iniciar</button>`;
+      }
+      if (p.status === "em_atendimento") {
+        return `<button onclick="mudarStatus(${p.id}, 'atendido')">Finalizar</button>`;
+      }
+      return `<button class="secundario" onclick="mudarStatus(${p.id}, 'em_atendimento')">Reabrir</button>`;
+    }
+
+    async function carregarPacientes() {
+      const url = filtro ? `${API_URL}?status=${filtro}` : API_URL;
+      const res = await fetch(url);
+      const pacientes = await res.json();
+      const tabela = document.getElementById("patientTable");
+      tabela.innerHTML = "";
+
+      pacientes.forEach(p => {
+        const row = document.createElement("tr");
+        row.innerHTML = `
+          <td>${p.nome}</td>
+          <td>${calcularIdade(p.data_nascimento)}</td>
+          <td>${p.telefone}</td>
+          <td class="queixa" title="${p.queixa || ""}">${p.queixa || "-"}</td>
+          <td><span class="status ${p.status}">${statusLabel[p.status]}</span></td>
+          <td class="acoes">
+            ${botaoStatus(p)}
+            <button class="secundario" onclick="editarPaciente(${p.id})">Editar</button>
+            <button class="perigo" onclick="excluirPaciente(${p.id})">Excluir</button>
+          </td>
+        `;
+        tabela.appendChild(row);
+      });
+    }
+
+    function resetarFormulario() {
+      document.getElementById("patientForm").reset();
+      document.getElementById("id").value = "";
+      document.getElementById("btnCadastrar").style.display = "block";
+      document.getElementById("btnAtualizar").style.display = "none";
+      document.getElementById("btnCancelar").style.display = "none";
+    }
+
+    async function salvarPaciente(e) {
+      e.preventDefault();
+      const id = document.getElementById("id").value;
+      const dados = {
+        nome: document.getElementById("nome").value,
+        data_nascimento: document.getElementById("data_nascimento").value,
+        cpf: document.getElementById("cpf").value,
+        telefone: document.getElementById("telefone").value,
+        queixa: document.getElementById("queixa").value
+      };
+
+      const metodo = id ? "PUT" : "POST";
+      const url = id ? `${API_URL}/${id}` : API_URL;
+
+      const res = await fetch(url, {
+        method: metodo,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(dados)
+      });
+
+      if (!res.ok) {
+        const erro = await res.json();
+        alert(erro.erro || "Erro ao salvar paciente");
+        return;
+      }
+
+      resetarFormulario();
+      carregarPacientes();
+    }
+
+    async function editarPaciente(id) {
+      const res = await fetch(`${API_URL}/${id}`);
+      const p = await res.json();
+
+      document.getElementById("id").value = p.id;
+      document.getElementById("nome").value = p.nome;
+      document.getElementById("data_nascimento").value = p.data_nascimento.substr(0, 10);
+      document.getElementById("cpf").value = p.cpf;
+      document.getElementById("telefone").value = p.telefone;
+      document.getElementById("queixa").value = p.queixa || "";
+      
+      // Mostra botões de atualização e cancelamento
+      document.getElementById("btnCadastrar").style.display = "none";
+      document.getElementById("btnAtualizar").style.display = "block";
+      document.getElementById("btnCancelar").style.display = "block";
+
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    async function excluirPaciente(id) {
+      if (confirm("Deseja excluir este paciente?")) {
+        await fetch(`${API_URL}/${id}`, { method: "DELETE" });
+        carregarPacientes();
+      }
+    }
+
+    async function mudarStatus(id, status) {
+      await fetch(`${API_URL}/${id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status })
+      });
+      carregarPacientes();
+    }
+
+    // Evento do formulário (submit)
+    document.getElementById("patientForm").addEventListener("submit", salvarPaciente);
+
+    // Evento do botão Cancelar
+    document.getElementById("btnCancelar").addEventListener("click", resetarFormulario);
+
+    // Evento dos filtros
+    document.getElementById("filtros").addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      if (btn.id === "btnListarTodos") {
+        document.querySelectorAll(".filtros button").forEach(b => b.classList.remove("ativo"));
+        filtro = "";
+        carregarPacientes();
+        return;
+      }
+      document.querySelectorAll(".filtros button").forEach(b => b.classList.remove("ativo"));
+      btn.classList.add("ativo");
+      filtro = btn.dataset.status;
+      carregarPacientes();
+    });
+
+    // Inicialização
+    carregarPacientes();
+  </script>
+
+</body>
+</html>
